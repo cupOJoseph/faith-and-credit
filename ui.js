@@ -164,8 +164,14 @@
     // when zoomed in, the map is larger than the stage and can be dragged about inside it
     const mx = Math.max(0, (R.W * dot - st.clientWidth) / 2 + 60), my = Math.max(0, (R.H * dot - st.clientHeight) / 2 + 40);
     if (ui.zoom === 1) ui.pan = [0, 0]; else ui.pan = [Math.max(-mx, Math.min(mx, ui.pan[0])), Math.max(-my, Math.min(my, ui.pan[1]))];
-    cv.style.transform = 'translate(' + Math.round(ui.pan[0]) + 'px,' + Math.round(ui.pan[1]) + 'px)';
+    if (!ui.spin) slide(ui.pan[0], ui.pan[1]);
     cv.style.cursor = ui.zoom > 1 ? 'grab' : '';
+  }
+  function slide(x, y) { ui.at = [x, y]; $('map').style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px)'; }
+  // While a zoomed-in map turns, it is slid so that the tile in the middle of the stage stays there.
+  function spinShift(now) {
+    const cv = $('map'), k = cv.getBoundingClientRect().width / cv.width, a = R.screen(ui.spin.u, ui.spin.v, 0), b = R.project(ui.spin.u, ui.spin.v, now);
+    return [(a[0] - b[0]) * k, (a[1] - b[1]) * k];
   }
   function setZoom(z, cx, cy) { // keep the point under the cursor where it is
     z = Math.max(1, Math.min(4, z)); if (z === ui.zoom) return;
@@ -181,9 +187,13 @@
   let last = 0;
   function frame(now) {
     requestAnimationFrame(frame);
-    if (!game || now - last < 66) return; last = now;
+    if (!game || (!R.spin && now - last < 66)) return; last = now; // a turning map is drawn every frame
     R.motion = !reduce.matches;
     R.draw(view(), now);
+    if (ui.spin) {
+      if (R.spin) { const o = spinShift(now), f = ui.spin.phi ? R.phi / ui.spin.phi : 0; slide(ui.pan[0] + o[0] + ui.spin.res[0] * f, ui.pan[1] + o[1] + ui.spin.res[1] * f); }
+      else { ui.spin = null; slide(ui.pan[0], ui.pan[1]); }
+    }
   }
   function screenOf(i, j, h) { const cv = $('map'), r = cv.getBoundingClientRect(), v = toView(Math.floor(i), Math.floor(j), 1), p = R.screen(v[0] + 0.5, v[1] + 0.5, h || 0); return [r.left + (p[0] / cv.width) * r.width, r.top + (p[1] / cv.height) * r.height]; }
   function floatAt(i, j, h, text, cls, delay) {
@@ -237,7 +247,7 @@
     const nx = game.schedule(done ? 1 : 2)[done ? 0 : 1], nextOut = nx.services + nx.interest + nx.principal + nx.note, nsn = seasonName(nx.season).toLowerCase();
     const row = (a, b) => '<span class="r"><span>' + a + '</span><b>' + b + '</b></span>';
     const inTip = '<b>Money in this ' + sn + '</b>' + (done ? row('Property tax', fmt(L.tax)) + row('Income dice', fmt(L.dice)) + (L.other ? row('Other', fmt(L.other)) : '') :
-      row('Property tax, certain', fmt(tax)) + row('Income dice', fmt(dmin) + ' to ' + fmt(dmax)) + (extra ? row('Other, certain', fmt(extra)) : '') + 'Every home pays ' + fmt(FC.HOME_TAX.S) + ' a round. The dice are Main Street and anything you built that earns. ~ marks an average roll.');
+      row('Property tax, certain', fmt(tax)) + row('Income dice', fmt(dmin) + ' to ' + fmt(dmax)) + (extra ? row('Other, certain', fmt(extra)) : '') + 'Every home pays ' + fmt(FC.HOME_TAX.S) + ' a round, and so does each floor of an apartment block. The dice are Main Street and anything you built that earns. ~ marks an average roll.');
     const outTip = '<b>Money out this ' + sn + '</b>' + row('Services', fmt(due.services)) + row('Bond interest', fmt(due.interest)) + row('Bond principal', season === 'W' ? fmt(due.principal) : 'none until winter') + (due.note ? row('Emergency note', fmt(due.note)) : '') +
       'Interest is due every round. Principal is due every winter.<b class="h">Next, in ' + nsn + '</b>' + row('Services, interest' + (nx.season === 'W' ? ', principal' : ''), fmt(nextOut));
     const netTip = '<b>' + (done ? 'Net this ' + sn : 'Likely net this ' + sn) + '</b>Money in minus money out. A plus goes into reserves. A minus comes out of them' + (done ? '.' : ', so reserves would end near ' + fmt(Math.max(0, s.cash + net)) + '.');
@@ -270,8 +280,8 @@
     const up = s.market > s.marketPrev + 0.001, down = s.market < s.marketPrev - 0.001, debt = game.debt(), lim = game.debtLimit(), use = Math.min(100, Math.round((debt / Math.max(1, lim)) * 100));
     const slide = Math.max(0, game.slide() - 0.5 * Math.min(3, game.count('park'))), slides = left + (['election', 'tool', 'ordinance'].includes(s.phase) ? 0 : 1), proj = Math.max(0, Math.round(s.approval - slide * slides));
     const apTip = '<b>Approval ' + ap + '%</b>Win the election with more than ' + FC.WIN_AT + '%. Approval slides ' + slide.toFixed(1) + ' a round, and faster every term, because voters come to expect more. Openings, granted requests and events move it.' + (slides ? '<br>On course for <b>' + proj + '%</b> on election day if nothing changes.' : '');
-    const homes = game.homes().length, gp = game.growthChance(), gr = game.growthRolls(), any = Math.round((1 - Math.pow(1 - gp, gr)) * 100);
-    const hmTip = '<b>' + plural(homes, 'home') + '</b>Each pays ' + fmt(FC.HOME_TAX.S) + ' property tax a round and costs ' + fmt(FC.HOME_COST) + ' in services. You cannot build homes: families arrive on their own when the town is run well.<b class="h">' + any + '% chance of a new home this round</b>' + gr + ' chances at ' + Math.round(gp * 100) + '% each. Approval above ' + FC.GROWTH.from + '% raises the odds, each town level adds ' + Math.round(FC.GROWTH.level * 100) + '%, and a transit stop adds a chance. Below 30% approval, families leave.';
+    const homes = game.units(), flats = homes - game.homes().length, gp = game.growthChance(), gr = game.growthRolls(), any = Math.round((1 - Math.pow(1 - gp, gr)) * 100);
+    const hmTip = '<b>' + plural(homes, 'home') + '</b>Each pays ' + fmt(FC.HOME_TAX.S) + ' property tax a round and costs ' + fmt(FC.HOME_COST) + ' in services. You cannot build homes: families arrive on their own when the town is run well.<b class="h">' + any + '% chance of a new home this round</b>' + gr + ' chances at ' + Math.round(gp * 100) + '% each. Approval above ' + FC.GROWTH.from + '% raises the odds, each town level adds ' + Math.round(FC.GROWTH.level * 100) + '%, and a transit stop adds a chance. Below 30% approval, families leave.<b class="h">Apartments</b>A home with neighbours on ' + FC.APARTMENTS.need + ' or more of the 8 tiles around it may add a floor each round (' + Math.round(game.riseChance() * 100) + '% chance), up to ' + FC.APARTMENTS.max + ' homes in one building. Every floor is another home that pays tax and needs services.' + (flats ? ' ' + plural(flats, 'home') + ' so far ' + (flats === 1 ? 'is' : 'are') + ' upstairs.' : '');
     const d = game.districts(), lv = game.townLevel(), low = Math.min(d.P, d.S, d.C, d.H), lowD = FC.DISTRICTS.filter((x) => d[x.k] === low).map((x) => x.name).join(' and '), cd = FC.CIVIC_DIE;
     const dsTip = '<b>Districts: town level ' + lv + ', ' + FC.LEVELS[lv] + '</b>' + FC.DISTRICTS.map((x) => '<span class="r"><span><i class="dot" style="background:' + x.color + '"></i>' + x.name + '</span><b>' + d[x.k] + '</b></span>').join('') +
       'Buildings add points, shown on every card. Five homes make a Housing point, and Main Street is one Commerce point.<br>Your <b>lowest</b> district is your town level, up to ' + (FC.LEVELS.length - 1) + '. Every level adds a civic die to every round, worth ' + fmt(cd.pip) + ' to ' + fmt(cd.pip * cd.sides) + '.' + (lv < FC.LEVELS.length - 1 ? '<br>To level up, raise ' + lowD + '.' : '');
@@ -310,7 +320,8 @@
   }
 
   /* ---------- tray ---------- */
-  function head(title, small, right) { return '<div class="th"><h2>' + title + (small ? '<small>' + small + '</small>' : '') + '</h2>' + (right || '') + '</div>'; }
+  // the tray is two parts: a heading with the button that moves things on, and (opened here, closed in drawTray) the body beside or below it
+  function head(title, small, right) { return '<div class="th"><h2>' + title + (small ? '<small>' + small + '</small>' : '') + '</h2>' + (right || '') + '</div><div class="tb">'; }
   function advanceBtn() {
     const sn = seasonName(game.season()).toLowerCase();
     return '<button type="button" class="btn go big adv" data-act="advance" data-primary="1"' + tip('<b>Time moves on six months</b>Property tax comes in, the income dice roll, and services and bond payments go out.') + '>' + ic(night() ? 'moon' : 'sun', 18) + 'End ' + sn + '<span class="arr">&#9654;</span></button>';
@@ -434,7 +445,7 @@
         break;
       }
     }
-    el.innerHTML = h;
+    el.innerHTML = h + '</div>';
     if (s.phase === 'election') requestAnimationFrame(() => requestAnimationFrame(() => { const b = $('votebar'); if (b) b.style.width = s.election.approval + '%'; }));
   }
 
@@ -469,7 +480,11 @@
     else if (t.x && !t.o) h = '<b>Woods</b>Not yours yet. Win an election to annex the next ring.';
     else if (!t.o) h = t.c ? '<b>Beach</b>Empty. Storm surges reach it unless a seawall is within 2 tiles.' : '<b>Empty lot</b>Free to build on.';
     else if (t.o.k === 'hall') h = '<b>' + (s.city ? 'City hall' : 'Town hall') + '</b>Paid for long ago, so it casts no shadow.';
-    else if (t.o.k === 'home') { const bonus = game.homeBonus(hv[0], hv[1]); h = '<b>Home</b>Pays ' + fmt(FC.HOME_TAX.S + bonus) + ' property tax every round' + (bonus ? ', more than most thanks to its neighbours' : '') + ', and costs ' + fmt(FC.HOME_COST) + ' in services.'; }
+    else if (t.o.k === 'home') {
+      const bonus = game.homeBonus(hv[0], hv[1]), n = game.unitsAt(hv[0], hv[1]), near = game.hemmed(hv[0], hv[1]);
+      h = '<b>' + (n > 1 ? 'Apartments: ' + n + ' homes' : 'Home') + '</b>Pays ' + fmt((FC.HOME_TAX.S + bonus) * n) + ' property tax every round' + (bonus ? ', more than most thanks to its neighbours' : '') + ', and costs ' + fmt(FC.HOME_COST * n) + ' in services. ' +
+        (n >= FC.APARTMENTS.max ? 'As tall as it can go.' : near >= FC.APARTMENTS.need ? 'Built up on ' + near + ' of 8 sides: it may add a floor each round.' : 'Built up on ' + near + ' of 8 sides: at ' + FC.APARTMENTS.need + ' it can grow upward into apartments.');
+    }
     else { const b = game.bById(t.o.id), bond = s.bonds.find((q) => q.bid === b.id); h = '<b>' + esc(B[b.type].name) + '</b>' + esc(B[b.type].gives) + '. ' + (bond ? fmt(bond.out) + ' owed at ' + bond.rate.toFixed(2) + '%, ' + plural(bond.yearsLeft, 'year') + ' of shadow left.' : 'No debt, so no shadow.'); }
     el.innerHTML = h;
   }
@@ -511,6 +526,8 @@
   function popNew() {
     const s = game.s, now = performance.now();
     (s.anim.grown || []).forEach(([i, j], k) => { R.pop('h' + i + '_' + j, now, 500 + k * 180); floatAt(i, j, 16, 'New home +' + fmt(FC.HOME_TAX.S) + ' a round', 'good', 700 + k * 180); });
+    (s.anim.raised || []).forEach(([i, j, n], k) => { R.pop('h' + i + '_' + j, now, 600 + k * 180); floatAt(i, j, 16 + n * 6, (n === 2 ? 'Apartments +' : 'New floor +') + fmt(FC.HOME_TAX.S) + ' a round', 'good', 800 + k * 180); });
+    s.anim.raised = [];
     s.anim.grown = [];
   }
   function payFloats() {
@@ -529,7 +546,16 @@
     switch (a) {
       case 'sound': ui.muted = !ui.muted; store.set(MUTE, ui.muted); drawHud(); if (!ui.muted) sfx.tap(); return;
       case 'rail': ui.rail = !ui.rail; drawRail(); return;
-      case 'rotl': case 'rotr': { const st = $('stage').getBoundingClientRect(), mid = tileAtClient(st.left + st.width / 2, st.top + st.height / 2); ui.rot = (ui.rot + (a === 'rotr' ? 1 : 3)) & 3; if (mid) centerOn(mid[0], mid[1]); sfx.turn(); setMarks(); return; }
+      case 'rotl': case 'rotr': {
+        const dir = a === 'rotr' ? 1 : -1, st = $('stage').getBoundingClientRect(), mid = tileAtClient(st.left + st.width / 2, st.top + st.height / 2), was = ui.at || ui.pan;
+        if (ui.spin) { ui.spin = null; slide(ui.pan[0], ui.pan[1]); } // a turn already under way: measure from where the map will rest
+        ui.rot = (ui.rot + dir) & 3; if (mid) centerOn(mid[0], mid[1]);
+        if (!reduce.matches) { // the map is seen turning; ui.rot is already where it will end up
+          const now = performance.now(); R.turn(dir, now); ui.spin = null;
+          if (mid && ui.zoom > 1) { const v = toView(mid[0], mid[1], 1); ui.spin = { u: v[0] + 0.5, v: v[1] + 0.5, res: [0, 0], phi: R.angle(now) }; const o = spinShift(now); ui.spin.res = [was[0] - ui.pan[0] - o[0], was[1] - ui.pan[1] - o[1]]; slide(was[0], was[1]); }
+        }
+        sfx.turn(); setMarks(); return;
+      }
       case 'zin': stepZoom(1); return;
       case 'zout': stepZoom(-1); return;
       case 'turn': if (game.rotatePending(1)) { sfx.turn(); setMarks(); store.set(SAVE, s); } return;
@@ -678,5 +704,5 @@
   if (window.claude && window.claude.hot && window.claude.hot.ready) window.claude.hot.ready(start);
   else start((window.claude && window.claude.hot && window.claude.hot.data) || {});
   // for automated play: where a tile sits on screen
-  window.FCUI = { get game() { return game; }, act, sync, ui, pos(i, j) { return screenOf(i, j, 0); } };
+  window.FCUI = { get game() { return game; }, get R() { return R; }, act, sync, ui, pos(i, j) { return screenOf(i, j, 0); } };
 })();

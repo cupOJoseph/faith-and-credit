@@ -29,12 +29,34 @@
   const SHADOW = [rgb('#3A2F86'), rgb('#1E2A72')];
   const LIT = { shade: 'white', grayDark: 'gray' }; // a gable end that turns to face the light
 
+  // a footprint (w wide, at i, j) as it sits after k quarter turns of an M-wide view
+  const spot = (M, k, i, j, w) => { for (let n = Math.abs(k); n > 0; n--) { const t = i; if (k > 0) { i = M - j - w; j = t; } else { i = j; j = M - t - w; } } return [i, j]; };
+  // the same view, seen k quarter turns round
+  function turned(view, k) {
+    const M = view.N, tiles = new Array(M * M), world = view.world, src = (a, b) => spot(M, -k, a, b, 1);
+    for (let b = 0; b < M; b++) for (let a = 0; a < M; a++) { const q = src(a, b); tiles[a + b * M] = view.tiles[q[0] + q[1] * M]; }
+    return Object.assign({}, view, {
+      rot: ((view.rot || 0) + k) & 3, tiles,
+      world: world ? (a, b) => { const q = src(a, b); return world(q[0], q[1]); } : null,
+      roads: view.roads && view.roads.map((r) => { const p = spot(M, k, r[0], r[1], 0), q = spot(M, k, r[2], r[3], 0); return [p[0], p[1], q[0], q[1], r[4]]; }),
+      buildings: view.buildings.map((b) => { if (b.i < 0) return b; const p = spot(M, k, b.i, b.j, b.w || 1); return Object.assign({}, b, { i: p[0], j: p[1] }); }),
+    });
+  }
+  // convex hull of a few points
+  function hull(pts) {
+    const P = pts.slice().sort((p, q) => p[0] - q[0] || p[1] - q[1]), cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], up = [];
+    for (const p of P) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+    for (let n = P.length - 1; n >= 0; n--) { const p = P[n]; while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+    lo.pop(); up.pop(); return lo.concat(up);
+  }
+
   class Renderer {
     constructor(canvas, opts) {
       this.cv = canvas; this.ctx = canvas.getContext('2d');
       this.t = 0; this.tick = 0; this.hs = 1; this.motion = true; this.pal = 'S';
       this.trans = null; this.flakes = []; this.shadowLen = {}; this.popAt = {}; this.N = 0; this.Z = (opts && opts.z) || 2;
       this.hover = null; this.marks = null; this.ghost = null; this.mir = null; this.back = false;
+      this.spin = null; this.phi = 0; this.th = 0; this.cs = 1; this.sn = 0; this.shade = 0; this.casts = [];
       this.ids = new Map(); this.sw = [null]; // swatch id -> colours
     }
     resize(N) {
@@ -53,7 +75,27 @@
     // across its own diagonal: while this.mir is set, P swaps a point's place inside the footprint.
     P(u, v, h) {
       const m = this.mir; if (m) { const t = u - m[0]; u = m[0] + (v - m[1]); v = m[1] + t; }
+      if (this.th) { const c = this.N / 2, a = u - c, b = v - c; u = c + a * this.cs - b * this.sn; v = c + a * this.sn + b * this.cs; } // mid-turn: the ground spins about the middle of the map
       return [this.ox + (u - v) * HW, this.oy + (u + v) * HH - (h || 0) * this.hs];
+    }
+
+    /* ----- turning the map -----
+       A quarter turn is animated as a real rotation about the vertical axis through the middle of the map.
+       this.spin holds the angle still to go, measured in the view the game is already in, and eases to zero.
+       A sprite only knows how to show its two near faces, so the turn is drawn from whichever quarter view is
+       nearest (never more than 45 degrees off): the same faces stay in front, and the swap to the next view
+       happens while the face that changes is edge-on. */
+    turn(dir, now) { const from = this.angle(now) - (dir * Math.PI) / 2; this.spin = { from, t0: now, dur: 560, out: from * dir > -1.6 ? 0 : 1 }; }
+    angle(now) {
+      const s = this.spin; if (!s) return 0;
+      const p = Math.max(0, (now - s.t0) / s.dur); if (p >= 1) { this.spin = null; return 0; }
+      const e = s.out ? 1 - Math.pow(1 - p, 3) : p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+      return s.from * (1 - e);
+    }
+    // where a point of the ground is on the canvas right now, part-way through a turn
+    project(u, v, now) {
+      const a = this.angle(now), c = this.N / 2, cs = Math.cos(a), sn = Math.sin(a), du = u - c, dv = v - c, x = c + du * cs - dv * sn, y = c + du * sn + dv * cs;
+      return [(this.ox + (x - y) * HW) * this.Z, (this.oy + (x + y) * HH) * this.Z];
     }
     wc(i, j) { return this.view && this.view.world ? this.view.world(i, j) : [i + this.off, j + this.off]; } // map coordinates of a view tile
     screen(u, v, h) { const p = this.P(u, v, h); return [p[0] * this.Z, p[1] * this.Z]; }
@@ -89,16 +131,16 @@
         }
       }
     }
-    poly(pts, name) { const s = this.id(name), C = this.C, K = this.K; this.fill(pts, (i) => { C[i] = s; K[i] = 0; }); }
+    poly(pts, name) { const s = this.id(name), C = this.C, K = this.K, k = this.shade; this.fill(pts, (i) => { C[i] = s; K[i] = k; }); }
     rect(x, y, w, h, name) {
       const s = this.id(name), Z = this.Z; x = Math.round(x * Z); y = Math.round(y * Z); w = Math.max(1, Math.round(w * Z)); h = Math.max(1, Math.round(h * Z));
-      for (let yy = Math.max(0, y); yy < Math.min(this.H, y + h); yy++) for (let xx = Math.max(0, x); xx < Math.min(this.W, x + w); xx++) { const i = yy * this.W + xx; this.C[i] = s; this.K[i] = 0; }
+      for (let yy = Math.max(0, y); yy < Math.min(this.H, y + h); yy++) for (let xx = Math.max(0, x); xx < Math.min(this.W, x + w); xx++) { const i = yy * this.W + xx; this.C[i] = s; this.K[i] = this.shade; }
     }
     ell(cx, cy, rx, ry, name) {
       const s = this.id(name), Z = this.Z; cx *= Z; cy *= Z; rx *= Z; ry *= Z;
       for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
         if (x < 0 || y < 0 || x >= this.W || y >= this.H) continue;
-        const dx = (x + 0.5 - cx) / rx, dy = (y + 0.5 - cy) / ry; if (dx * dx + dy * dy <= 1) { const i = y * this.W + x; this.C[i] = s; this.K[i] = 0; }
+        const dx = (x + 0.5 - cx) / rx, dy = (y + 0.5 - cy) / ry; if (dx * dx + dy * dy <= 1) { const i = y * this.W + x; this.C[i] = s; this.K[i] = this.shade; }
       }
     }
     quad(i, j, u0, u1, v0, v1, h, name) { this.poly([this.P(i + u0, j + v0, h), this.P(i + u1, j + v0, h), this.P(i + u1, j + v1, h), this.P(i + u0, j + v1, h)], name); }
@@ -133,8 +175,21 @@
         if (p >= 1) this.trans = null;
         else { const to = this.trans.to === 'W' ? 1 : 0; mix = to ? p : 1 - p; this.pal = p < 0.5 ? this.trans.from : this.trans.to; shift = this.motion ? [1, 2, 4, 8, 8, 4, 2, 1][Math.min(7, Math.floor(p * 8))] : 0; }
       }
-      this.view = view; this.C.fill(0); this.K.fill(0); this.off = view.off || 0;
-      const N = this.N, d = 6, off = this.off;
+      const phi = this.motion ? this.angle(now) : ((this.spin = null), 0), quarters = Math.round(phi / (Math.PI / 2)), th = phi - (quarters * Math.PI) / 2;
+      const keep = [this.ghost, this.marks, this.hover];
+      if (quarters) {
+        const M = view.N, at = (o) => { const q = spot(M, quarters, o.i, o.j, o.w || 1); return Object.assign({}, o, { i: q[0], j: q[1] }); };
+        view = turned(view, quarters);
+        if (this.ghost) this.ghost = at(this.ghost);
+        if (this.hover) this.hover = at(this.hover);
+        if (this.marks) this.marks = { valid: this.marks.valid && this.marks.valid.map((t) => spot(M, quarters, t[0], t[1], 1)), affect: this.marks.affect && this.marks.affect.map(at) };
+      }
+      this.phi = phi; this.th = th; this.cs = Math.cos(th); this.sn = Math.sin(th);
+      this.view = view; this.C.fill(0); this.K.fill(0); this.off = view.off || 0; this.casts.length = 0; this.shade = 0;
+      const N = this.N, d = 6, off = this.off, mid = N / 2, late = th ? [] : null;
+      // how near the viewer a point of the ground is: what things are sorted by, back to front
+      const depth = (u, v) => (th ? N + (u - mid) * (this.cs + this.sn) + (v - mid) * (this.cs - this.sn) : u + v);
+      const order = (i, j, w) => depth(i + w / 2, j + w / 2) + w - 2;
       const A = this.P(0, N), Bp = this.P(N, N), Cc = this.P(N, 0);
       this.poly([A, Bp, [Bp[0], Bp[1] + d], [A[0], A[1] + d]], 'slabL');
       this.poly([Cc, Bp, [Bp[0], Bp[1] + d], [Cc[0], Cc[1] + d]], 'slabR');
@@ -145,15 +200,17 @@
         this.quad(i, j, 0, 1, 0, 1, 0, name);
         if (t.t === 'w') this.ripples(i, j);
         else if (t.t === 'o') { /* someone else's town: left blank */ }
-        else if (t.o) { if (t.o.k === 'home' || t.o.k === 'hall') items.push({ d: i + j, i, j, o: t.o, big: 0 }); }
-        else if (t.x) { if (!t.c) items.push({ d: i + j, i, j, pines: true, big: 0 }); }
+        else if (t.o) { if (t.o.k === 'home' || t.o.k === 'hall') items.push({ d: order(i, j, 1), i, j, o: t.o, big: 0 }); }
+        else if (t.x) { if (!t.c) items.push({ d: order(i, j, 1), i, j, pines: true, big: 0 }); }
+        else if (late) late.push([order(i, j, 1), i, j, t]); // mid-turn the rows are not drawn back to front, so the bushes wait for the ground
         else this.decor(i, j, t);
       }
+      if (late) { late.sort((p, q) => p[0] - q[0]); for (const q of late) this.decor(q[1], q[2], q[3]); }
       if (view.roads) this.roads(view.roads);
       for (const b of view.buildings) { const bond = view.bonds.find((q) => q.bid === b.id); if (bond) this.shadow(b.i, b.j, b.w, bond.yearsLeft, bond.weight, b.id); }
       if (this.ghost && this.ghost.term) this.shadow(this.ghost.i, this.ghost.j, this.ghost.w, this.ghost.term, 2, -1, true);
-      for (const b of view.buildings) if (b.i >= 0) items.push({ d: b.i + b.j + (b.w - 1) * 2, i: b.i, j: b.j, b, big: b.w > 1 ? 1 : 0 });
-      if (this.ghost) items.push({ d: this.ghost.i + this.ghost.j + (this.ghost.w - 1) * 2, i: this.ghost.i, j: this.ghost.j, b: { id: -1, type: this.ghost.type, w: this.ghost.w, rot: this.ghost.rot || 0 }, big: this.ghost.w > 1 ? 1 : 0, ghost: true });
+      for (const b of view.buildings) if (b.i >= 0) items.push({ d: order(b.i, b.j, b.w), i: b.i, j: b.j, b, big: b.w > 1 ? 1 : 0 });
+      if (this.ghost) items.push({ d: order(this.ghost.i, this.ghost.j, this.ghost.w), i: this.ghost.i, j: this.ghost.j, b: { id: -1, type: this.ghost.type, w: this.ghost.w, rot: this.ghost.rot || 0 }, big: this.ghost.w > 1 ? 1 : 0, ghost: true });
       items.sort((p, q) => p.d - q.d || q.big - p.big || p.i - q.i);
       for (const it of items) {
         if (it.pines) { this.pines(it.i, it.j); continue; }
@@ -162,14 +219,19 @@
         let hs = 1; const born = this.popAt[key];
         if (born != null) { const p = (now - born) / 460; if (p < 1) hs = p < 0 ? 0 : 1 - Math.pow(1 - p, 3) * Math.cos(p * 7); else delete this.popAt[key]; }
         this.hs = this.motion ? Math.max(0.02, hs) : 1;
+        if (this.casts.length) { // whatever stands in another building's shadow is drawn in shade, so a long shadow still reads past its neighbours
+          const w = it.b ? it.b.w : 1, mu = it.i + w / 2 - mid, mv = it.j + w / 2 - mid, pu = mid + mu * this.cs - mv * this.sn, pv = mid + mu * this.sn + mv * this.cs, me = it.b ? it.b.id : -9;
+          for (const q of this.casts) if (q.id !== me && w / 2 <= q.hw + 0.2 && Math.abs(pv - q.v) < q.hw + 0.2 && pu > q.u && pu < q.u + q.hw + q.len + 0.1 && q.lv - 5 > this.shade) this.shade = q.lv - 5;
+        }
         const face = (((it.b ? it.b.rot : it.o.r) || 0) + (view.rot || 0)) & 3; // 0 door right, 1 door left, 2 and 3 seen from behind
         this.mir = face & 1 ? [it.i, it.j] : null; this.back = face > 1;
-        if (it.b) { const fn = this['b_' + it.b.type]; if (fn) fn.call(this, it.i, it.j, it.b); } else if (it.o.k === 'hall') this.hall(it.i, it.j); else this.home(it.i, it.j, it.o.v);
-        this.hs = 1; this.mir = null; this.back = false;
+        if (it.b) { const fn = this['b_' + it.b.type]; if (fn) fn.call(this, it.i, it.j, it.b); } else if (it.o.k === 'hall') this.hall(it.i, it.j); else this.home(it.i, it.j, it.o.v, it.o.u || 1);
+        this.hs = 1; this.mir = null; this.back = false; this.shade = 0;
       }
       this.composite(mix, shift);
       this.overlay(now);
       this.ctx.putImageData(this.img, 0, 0);
+      this.ghost = keep[0]; this.marks = keep[1]; this.hover = keep[2]; this.th = 0; this.cs = 1; this.sn = 0;
     }
 
     // streets run along tile edges: [u0, v0, u1, v1, bridge] between two corners of the grid
@@ -215,31 +277,58 @@
       list.sort((a, b) => a[0] + a[1] - b[0] - b[1]);
       for (const [u, v, s] of list) { const p = this.P(i + u, j + v, 0); this.pine(p[0], p[1], s); }
     }
+    // Debt shadow: the building's own outline thrown across the ground, away from the light, one band for each
+    // year left. The light stays where it is on screen while the map turns, so the shadow swings round the building.
     shadow(i, j, w, years, weight, id, ghost) {
       const want = years / FC.SHADOW_YEARS; let len = want;
       if (!ghost) { const cur = this.shadowLen[id]; if (cur == null || !this.motion) this.shadowLen[id] = want; else this.shadowLen[id] = Math.abs(cur - want) < 0.004 ? want : cur + (want - cur) * 0.08; len = this.shadowLen[id]; }
-      const u0 = i + w - 0.12, u1 = Math.min(this.N, u0 + len + 0.12), v0 = j + 0.12, v1 = j + w - 0.12;
-      if (u1 <= u0) return;
-      const base = ghost ? 11 : [0, 11, 13, 15][weight], K = this.K, C = this.C, ox = this.ox, oy = this.oy, start = i + w, Z = this.Z;
-      this.fill([this.P(u0, v0), this.P(u1, v0), this.P(u1, v1), this.P(u0, v1)], (idx, x, y) => {
+      if (len <= 0) return;
+      const N = this.N, c = N / 2, cs = this.cs, sn = this.sn, inset = 0.15, hw = w / 2 - inset, mu = i + w / 2, mv = j + w / 2;
+      const spin = (u, v) => [c + (u - c) * cs - (v - c) * sn, c + (u - c) * sn + (v - c) * cs], m = spin(mu, mv), pts = [];
+      for (const [a, b] of [[-hw, -hw], [hw, -hw], [hw, hw], [-hw, hw]]) { const p = spin(mu + a, mv + b); pts.push(p, [p[0] + len, p[1]]); }
+      pts.push([m[0] + hw + len + Math.min(0.3, len * 0.6) * w, m[1]]); // the roof's point
+      const base = ghost ? 11 : [0, 11, 13, 15][weight]; this.casts.push({ id, u: m[0], v: m[1], hw, len, lv: base });
+      const K = this.K, C = this.C, ox = this.ox, oy = this.oy, Z = this.Z, per = FC.SHADOW_YEARS;
+      this.fill(hull(pts).map((p) => [ox + (p[0] - p[1]) * HW, oy + (p[0] + p[1]) * HH]), (idx, x, y) => {
         if (!C[idx]) return;
-        const u = (((x + 0.5) / Z - ox) / HW + ((y + 0.5) / Z - oy) / HH) / 2 - start;
-        const stripe = u < 0 ? 0 : Math.floor(u * 4);
-        const lv = base - (stripe % 2 ? 7 : 0);
+        const a = ((x + 0.5) / Z - ox) / HW, b = ((y + 0.5) / Z - oy) / HH, ur = (a + b) / 2, vr = (b - a) / 2;
+        const du = ur - c, dv = vr - c, u = c + du * cs + dv * sn, v = c - du * sn + dv * cs;
+        if (u < 0 || v < 0 || u > N || v > N) return; // past the edge of the map
+        if (u > i + inset && u < i + w - inset && v > j + inset && v < j + w - inset) return; // under the building itself
+        const far = ur - m[0] - hw, band = far < 0 ? 0 : Math.floor(far * per);
+        const lv = base - (band % 2 ? 6 : 0);
         if (lv > K[idx]) K[idx] = lv;
       });
     }
 
     /* ----- sprites ----- */
     win(b) { return 'window|' + (!this.view.lit || this.view.lit[b.id] !== false ? 'lit' : 'window'); }
-    home(i, j, v) {
+    home(i, j, v, floors) {
       const roof = [['red', 'redShade'], ['teal', 'tealShade'], ['yellow', 'yellowShade']][v % 3];
+      if (floors > 1) return this.flats(i, j, roof, floors);
       this.box(i, j, 0.22, 0.78, 0.22, 0.78, 0, 7, 'white', 'white', 'shade');
       const w = this.wc(i, j); this.faceL(i, j, 0.78, 0.34, 0.5, 2, 5, 'window|' + (hash(w[0], w[1], 3) < 0.8 ? 'lit' : 'window'));
       this.faceR(i, j, 0.78, 0.4, 0.56, 0, 5, 'door');
       this.gable(i, j, 0.16, 0.84, 0.16, 0.84, 7, 6, this.top(roof[0]), this.top(roof[1]), 'shade');
       const c = this.P(i + 0.36, j + 0.42, 13); this.rect(c[0], c[1] - 1, 2, 3 * this.hs, 'grayDark');
       if (this.pal === 'W') (this.smoke = this.smoke || []).push([c[0] + 1, c[1] - 2, 1]);
+    }
+    // a home that has grown upward: one floor for each household, under the roof colour it always had
+    flats(i, j, roof, floors) {
+      const w = this.wc(i, j), H = 7 + (floors - 1) * 6, lit = (k, n) => 'window|' + (hash(w[0] + k * 3, w[1] + n, 3) < 0.75 ? 'lit' : 'window');
+      this.box(i, j, 0.18, 0.82, 0.18, 0.82, 0, H, 'white', 'white', 'shade');
+      for (let k = 0; k < floors; k++) {
+        const h = k * 6;
+        this.faceL(i, j, 0.82, 0.27, 0.43, h + 2, h + 5, lit(k, 0)); this.faceL(i, j, 0.82, 0.57, 0.73, h + 2, h + 5, lit(k, 1));
+        if (k) { this.faceR(i, j, 0.82, 0.27, 0.43, h + 2, h + 5, lit(k, 2)); this.faceR(i, j, 0.82, 0.57, 0.73, h + 2, h + 5, lit(k, 3)); }
+        if (k) { const a = this.P(i + 0.18, j + 0.82, h), b = this.P(i + 0.82, j + 0.82, h), c = this.P(i + 0.82, j + 0.18, h); this.poly([a, b, [b[0], b[1] + 1], [a[0], a[1] + 1]], 'shade'); this.poly([b, c, [c[0], c[1] + 1], [b[0], b[1] + 1]], 'grayDark'); }
+      }
+      this.faceR(i, j, 0.82, 0.42, 0.58, 0, 5, 'door');
+      if (floors === 2) { this.gable(i, j, 0.12, 0.88, 0.12, 0.88, H, 6, this.top(roof[0]), this.top(roof[1]), 'shade'); const c = this.P(i + 0.34, j + 0.4, H + 6); this.rect(c[0], c[1] - 1, 2, 3 * this.hs, 'grayDark'); if (this.pal === 'W') (this.smoke = this.smoke || []).push([c[0] + 1, c[1] - 2, 1]); return; }
+      this.box(i, j, 0.14, 0.86, 0.14, 0.86, H, H + 2, this.top(roof[0]), roof[0], roof[1]); // a flat roof with a coloured parapet
+      this.box(i, j, 0.3, 0.52, 0.3, 0.52, H + 2, H + 6, this.top('white'), 'white', 'shade'); // the stair head
+      const c = this.P(i + 0.68, j + 0.34, H + 2); this.rect(c[0], c[1] - 4 * this.hs, 2, 4 * this.hs, 'grayDark');
+      if (this.pal === 'W') (this.smoke = this.smoke || []).push([c[0] + 1, c[1] - 5, 1]);
     }
     hall(i, j) {
       this.box(i, j, 0.1, 0.9, 0.1, 0.9, 0, 11, this.top('white'), 'white', 'shade');

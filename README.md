@@ -34,9 +34,11 @@ Your run, best scores and sound setting are saved in the browser's local storage
    - **Medium:** swinging rates, a recession, and forecasts that flatter.
    - **Hard:** wild dice, impatient voters, and one missed payment ends the run.
 3. **Build one project a round, or none.** Choose from the project cards on offer (schools, parks, stadiums, a giant ball of twine) and place it on the map.
-4. **Pay cash or issue bonds.** Debt casts a striped shadow on the map: one stripe for each year left on the bond.
+4. **Pay cash or issue bonds.** Debt casts a striped shadow from the building: one stripe for each year left on the bond, five years to a tile.
 5. **End the season.** Taxes and income dice come in; services and bond payments go out. The map flips between a summer day and a snowy winter night.
 6. **Face the voters.** Every fourth round is an election, and voters expect more each term. Win and the town annexes more land.
+
+Homes arrive on their own when the town is run well. A home with neighbours on five or more of the eight tiles around it can grow upward into apartments, one floor at a time; every floor is another household that pays tax and needs services.
 
 A run has no final round. It ends when the town defaults or you are voted out, and your score is how long you lasted.
 
