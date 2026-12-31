@@ -11,9 +11,12 @@
   FC.HOME_TAX = { S: 4, W: 4 }; // per home per round: the same in both seasons
   FC.WIN_AT = 50; // an election is won with more than half the town behind you
   FC.HOME_COST = 3; // services per home per round
-  // A home with at least `need` of its 8 neighbouring tiles built on may add a floor each round, up to `max` households.
-  // Its chance is `share` of the chance that a new home appears.
-  FC.APARTMENTS = { need: 5, max: 4, share: 0.3 };
+  // Homes grow upward into apartments, one household a floor. To reach a height a home needs `built` of its 8
+  // neighbouring tiles built on, and `tall` of them within one floor of that height (a public building counts as
+  // `civic` floors), so tall blocks only rise in the middle of a neighbourhood that has grown up around them.
+  // Each round an eligible home's chance is `share` of the new-home chance, plus `transit` with a transit stop
+  // within two tiles, times the `odds` for the floor it is reaching: every floor is harder to get than the last.
+  FC.APARTMENTS = { need: 5, max: 4, share: 0.3, transit: 0.02, civic: 2, steps: { 2: { built: 5, tall: 0, odds: 1 }, 3: { built: 5, tall: 3, odds: 0.55 }, 4: { built: 6, tall: 4, odds: 0.3 } } };
   FC.GROWTH = { from: 45, per: 100, max: 0.4, level: 0.03 }; // chance a home appears, per growth roll
   FC.TOWNS = ['Millbrook', 'Cedar Hollow', 'Port Larkin', 'Ashby', 'Wren Falls', 'Dunmore', 'Halcyon', 'Saltmarsh', 'Pinebluff', 'Quarry Bend'];
 
@@ -76,7 +79,7 @@
     school: { name: 'School', cost: 100, life: 12, kind: 'core', approve: 6, max: 3, gives: 'Approval +6', grid: 'Each home beside it pays $0.1M more per round' },
     park: { name: 'Park', cost: 40, life: 8, kind: 'core', approve: 2, max: 4, gives: 'Approval +2, and +1 per home beside it', grid: 'Slows the yearly slide in approval' },
     library: { name: 'Library', cost: 60, life: 10, kind: 'core', approve: 4, max: 2, gives: 'Approval +4', grid: 'Doubles the bonus of a school it touches' },
-    transit: { name: 'Transit stop', cost: 80, life: 12, kind: 'core', approve: 3, max: 2, gives: 'Approval +3', grid: 'The town gets one more chance to grow each round' },
+    transit: { name: 'Transit stop', cost: 80, life: 12, kind: 'core', approve: 3, max: 2, gives: 'Approval +3', grid: 'The town gets one more chance to grow each round, and homes within 2 tiles are a little likelier to add a floor' },
     fire: { name: 'Fire station', cost: 70, life: 12, kind: 'core', approve: 3, max: 2, gives: 'Approval +3', grid: 'Saves homes within 3 tiles from fires' },
     market: { name: 'Farmers market', cost: 50, life: 6, kind: 'core', approve: 2, max: 2, gives: 'Summer die 1 to 4, $0.2M a pip', grid: 'Rolls +1 beside a stadium', die: { sides: 4, pip: 2, season: 'S' } },
     rink: { name: 'Ice rink', cost: 70, life: 8, kind: 'core', approve: 2, unique: true, gives: 'Winter die 1 to 6, $0.2M a pip', grid: 'The only building that earns in the snow', die: { sides: 6, pip: 2, season: 'W' } },

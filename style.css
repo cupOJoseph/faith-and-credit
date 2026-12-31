@@ -3,7 +3,7 @@
    Layout idea: the map is the stage, a dark HUD floats on top, your hand of cards sits in a tray below. */
 :root {
   --ink: #262848; --ink-soft: #5D6086; --line: rgba(38, 40, 72, .16);
-  --card: #FFFDF7; --card-2: #F1ECDF; --hud: rgba(27, 29, 58, .88); --hud-dim: rgba(255, 255, 255, .64);
+  --card: #FFFDF7; --card-2: #F1ECDF; --hud: rgba(27, 29, 58, .94); --hud-dim: rgba(255, 255, 255, .64);
   --gold: #FFC53D; --gold-dark: #C4860F; --good: #1F9D69; --bad: #E5484D; --blue: #3D9BF0; --violet: #6C63D9;
   --display: 'Jersey 15', 'Trebuchet MS', 'Segoe UI', sans-serif;
   --body: 'Figtree', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -50,6 +50,17 @@ body[data-season="W"] .when .orb { background: #A9C4FF; color: #1B2456; }
 .bar.debt i { background: #C3B8FF; } .bar.debt i.hot { background: #FF9C9C; }
 .bar u { position: absolute; top: -3px; bottom: -3px; width: 3px; border-radius: 1px; background: #fff; }
 .menu { display: flex; gap: 6px; align-items: flex-start; }
+/* approval: the other number that ends a run, so it sits beside the calendar at the same size as the money */
+.apv { display: flex; } .apv:empty { display: none; }
+.apt { display: flex; align-items: center; gap: 10px; padding: 6px 14px 6px 10px; background: var(--hud); color: #fff; border-radius: 10px; box-shadow: 0 3px 0 rgba(12, 14, 36, .55), inset 0 0 0 2px rgba(255, 122, 154, .55); cursor: help; }
+.apt .ic { color: #FF7A9A; }
+.apt b { display: block; font: 700 36px/.86 var(--display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.apt small { display: block; font-size: 11.5px; line-height: 1.1; color: var(--hud-dim); white-space: nowrap; margin-top: 3px; }
+.apt .bar { width: 100%; margin-top: 5px; }
+.apt.low b { color: #FF9C9C; }
+@media (min-width: 821px) { .chip.ap { display: none; } }
+@media (max-width: 820px) { .apv { display: none; } }
+@media (min-width: 821px) and (max-width: 1100px) { .tre { flex-basis: 380px; } }
 .ib { border: 0; width: 38px; height: 38px; display: grid; place-items: center; }
 .ib:hover { background: #2E3168; }
 
@@ -114,7 +125,7 @@ body[data-season="W"] .when .orb { background: #A9C4FF; color: #1B2456; }
 .lg .k-inc { width: 14px; height: 8px; border-radius: 2px; background: #66C990; } .lg .k-exp { width: 4px; height: 11px; border-radius: 2px; background: #0C5A3A; box-shadow: 0 0 0 1px #B9FFD6; } .lg .k-due { width: 4px; height: 11px; border-radius: 2px; background: #FF4D55; box-shadow: 0 0 0 1px #fff; }
 .lg .vd { margin-left: auto; font-weight: 700; padding: 2px 7px; border-radius: 999px; cursor: default; }
 .lg .vd.good { background: #1F7A52; color: #fff; } .lg .vd.ok { background: rgba(255, 255, 255, .16); color: #fff; } .lg .vd.bad { background: #C2343A; color: #fff; }
-body.attract .chips { display: none; }
+body.attract .chips, body.attract .apv { display: none; }
 .dz { display: flex; gap: 8px; font: 700 20px/1 var(--display); } .dz span { display: inline-flex; align-items: center; gap: 3px; padding: 0 2px; border-radius: 4px; }
 .dz i { width: 10px; height: 10px; border-radius: 2px; } .dz .low { box-shadow: 0 0 0 2px rgba(255, 255, 255, .55); }
 .chip.sc small { margin: 0 0 2px; } .chip.sc .none { font-size: 17px; color: var(--hud-dim); }
@@ -125,6 +136,26 @@ body.attract .chips { display: none; }
 .turn { position: absolute; right: 10px; bottom: 8px; display: flex; gap: 6px; z-index: 2; }
 .turn .ib { width: auto; height: 34px; padding: 0 9px; display: inline-flex; align-items: center; gap: 5px; font: 700 18px/1 var(--display); color: #fff; }
 body.attract .turn { display: none; }
+
+/* tutorial: a coach card in the corner of the stage and a ring round whatever it is talking about */
+.coach { position: absolute; right: 12px; bottom: 52px; width: min(320px, calc(100% - 24px)); z-index: 3; background: var(--card); border: 2px solid var(--ink); border-radius: 14px; box-shadow: 0 4px 0 var(--ink); padding: 11px 14px 12px; }
+.coach[hidden] { display: none; }
+.coach h3 { font: 700 25px/1 var(--display); margin: 0 0 5px; display: flex; align-items: center; gap: 8px; } .coach h3 .ic { color: var(--violet); }
+.coach p { margin: 0; font-size: 13.5px; line-height: 1.4; }
+.coach .acts { margin-top: 10px; justify-content: space-between; flex-wrap: nowrap; }
+.coach .btn { font-size: 19px; padding: 7px 16px; }
+.coach .todo { display: inline-flex; align-items: center; gap: 6px; font: 700 13px/1.2 var(--body); color: #6B4600; background: #FFF1C2; border: 2px solid var(--gold-dark); border-radius: 999px; padding: 4px 11px; }
+.coach .lnk { border: 0; background: none; padding: 4px 2px; font: 500 12.5px/1.2 var(--body); color: var(--ink-soft); text-decoration: underline; text-underline-offset: 2px; }
+.coach .lnk:hover { color: var(--ink); }
+.ring { position: fixed; z-index: 6; pointer-events: none; border: 3px solid var(--gold); border-radius: 14px; box-shadow: 0 0 0 3px rgba(38, 40, 72, .85), 0 0 0 9px rgba(255, 197, 61, .3); animation: ring 1.5s ease-in-out infinite; }
+.ring[hidden] { display: none; }
+@keyframes ring { 50% { box-shadow: 0 0 0 3px rgba(38, 40, 72, .85), 0 0 0 15px rgba(255, 197, 61, .08); } }
+.tutcta { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 10px 12px; background: #FFF1C2; border: 2px solid var(--gold-dark); border-radius: 12px; }
+.tutcta .ic { color: var(--gold-dark); flex: none; } .tutcta > div { flex: 1 1 0; min-width: 0; }
+.tutcta b { display: block; font: 700 22px/1 var(--display); } .tutcta span { display: block; font-size: 13px; line-height: 1.3; color: var(--ink-soft); margin-top: 2px; }
+.tutcta .btn { font-size: 19px; padding: 8px 14px; }
+.tutcta.seen { background: var(--card-2); border-color: transparent; padding: 8px 12px; } .tutcta.seen .ic { color: var(--ink-soft); } .tutcta.seen b { font-size: 19px; }
+@media (max-width: 820px) { .coach { left: 8px; right: 8px; top: 4px; bottom: auto; width: auto; padding: 8px 11px 9px; } .coach h3 { font-size: 21px; } .coach p { font-size: 12.5px; } .tutcta { flex-wrap: wrap; } }
 
 /* hover notes */
 .tt { position: fixed; z-index: 40; max-width: min(320px, calc(100vw - 12px)); background: #15173C; color: #fff; border: 2px solid #4B4F8C; border-radius: 8px; padding: 8px 10px 9px; font-size: 12.5px; line-height: 1.38; box-shadow: 0 4px 0 rgba(8, 10, 30, .5); pointer-events: none; }
@@ -230,10 +261,10 @@ input[type=range] { width: 100%; height: 26px; accent-color: var(--violet); marg
   .stage { overflow: visible; }
   .tray { height: clamp(244px, 35vh, 280px); max-height: none; margin: 0 12px 12px; border: 2px solid var(--ink); border-radius: 16px; background: rgba(255, 253, 247, .84); -webkit-backdrop-filter: blur(10px) saturate(1.25); backdrop-filter: blur(10px) saturate(1.25); box-shadow: 0 4px 0 rgba(20, 30, 70, .32); padding: 10px 14px 12px; scrollbar-width: thin; }
   .th .btn.big { font-size: 21px; padding: 10px 20px; }
-  .pc { padding: 7px 10px 8px; } .pc img { width: 56px; height: 80px; } .pc .nm { font-size: 22px; }
-  .pc:not(.pick):not(.plain) { grid-template-columns: 56px 1fr; }
-  .pc .fx { font-size: 12.5px; line-height: 1.25; margin-top: 3px; } .pc .ft { grid-column: 2; margin-top: 5px; }
-  .hand .pc img { grid-row: span 3; }
+  /* the cards in the dock are tighter than the ones on the menu */
+  .hand .pc { padding: 7px 10px 8px; } .hand .pc img { width: 56px; height: 80px; grid-row: span 3; } .hand .pc .nm { font-size: 22px; }
+  .hand .pc:not(.pick):not(.plain) { grid-template-columns: 56px 1fr; }
+  .hand .pc .fx { font-size: 12.5px; line-height: 1.25; margin-top: 3px; } .hand .pc:not(.pick):not(.plain) .ft { grid-column: 2; margin-top: 5px; }
 }
 /* With room to spare the heading stands beside the cards instead of above them, which makes the dock a third shorter. */
 @media (min-width: 1100px) {

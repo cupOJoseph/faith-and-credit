@@ -38,7 +38,9 @@ Your run, best scores and sound setting are saved in the browser's local storage
 5. **End the season.** Taxes and income dice come in; services and bond payments go out. The map flips between a summer day and a snowy winter night.
 6. **Face the voters.** Every fourth round is an election, and voters expect more each term. Win and the town annexes more land.
 
-Homes arrive on their own when the town is run well. A home with neighbours on five or more of the eight tiles around it can grow upward into apartments, one floor at a time; every floor is another household that pays tax and needs services.
+Homes arrive on their own when the town is run well. A home with neighbours on five or more of the eight tiles around it can grow upward into apartments, one floor at a time; every floor is another household that pays tax and needs services. Each floor is harder to get than the last and needs more neighbours that are nearly as tall, so a town grows up from the middle. A transit stop nearby helps a little.
+
+New to the game? The main menu offers a tutorial: a guided first term that walks through the screen, building, bonds and your first election.
 
 A run has no final round. It ends when the town defaults or you are voted out, and your score is how long you lasted.
 

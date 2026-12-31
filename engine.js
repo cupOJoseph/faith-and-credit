@@ -67,8 +67,18 @@
     units() { let n = 0; for (const [i, j] of this.homes()) n += this.unitsAt(i, j); return n; }
     // how many of the eight tiles round a home are built on
     hemmed(i, j) { return this.around(i, j, 1, 1).filter(([x, y]) => this.T(x, y).o).length; }
-    canRise(i, j) { return this.unitsAt(i, j) > 0 && this.unitsAt(i, j) < FC.APARTMENTS.max && this.hemmed(i, j) >= FC.APARTMENTS.need; }
-    riseChance() { return this.growthChance() * FC.APARTMENTS.share; }
+    // how tall a tile stands, in floors: a home is as tall as its households, a public building counts as a couple
+    floorsAt(i, j) { const t = this.T(i, j); return !t || !t.o ? 0 : t.o.k === 'home' ? t.o.u || 1 : FC.APARTMENTS.civic; }
+    // What a home needs for its next floor, and what it has. The taller it gets, the more of its neighbours must be nearly as tall.
+    rise(i, j) {
+      const A = FC.APARTMENTS, u = this.unitsAt(i, j); if (!u) return null;
+      if (u >= A.max) return { floors: u, top: true, ok: false, chance: 0 };
+      const to = u + 1, st = A.steps[to], nb = this.around(i, j, 1, 1), built = nb.filter(([x, y]) => this.T(x, y).o).length, tall = nb.filter(([x, y]) => this.floorsAt(x, y) >= to - 1).length;
+      const transit = this.around(i, j, 2, 1).some(([x, y]) => this.typeAt(x, y) === 'transit'), ok = built >= st.built && tall >= st.tall;
+      return { floors: u, to, built, tall, needBuilt: st.built, needTall: st.tall, transit, ok, chance: ok ? (this.riseChance() + (transit ? A.transit : 0)) * st.odds : 0 };
+    }
+    canRise(i, j) { const r = this.rise(i, j); return !!(r && r.ok); }
+    riseChance() { return this.growthChance() * FC.APARTMENTS.share; } // for a second floor, before transit
     bById(id) { return this.s.buildings.find((b) => b.id === id); }
     bAt(i, j) { const t = this.T(i, j); return t && t.o && t.o.k === 'b' ? this.bById(t.o.id) : null; }
     count(type) { return this.s.buildings.filter((b) => b.type === type).length; }
@@ -644,8 +654,9 @@
       }
       if (s.anim.grown.length) s.recap.push(s.anim.grown.length === 1 ? 'A new home went up.' : s.anim.grown.length + ' new homes went up.');
       // a home with neighbours on most sides has nowhere to go but up: it may add a floor, and a household with it
-      s.anim.raised = []; const rise = this.riseChance();
-      for (const [i, j] of this.homes()) if (this.canRise(i, j) && s.anim.grown.every(([a, b]) => a !== i || b !== j) && this.rnd() < rise) { const o = this.T(i, j).o; o.u = (o.u || 1) + 1; s.anim.raised.push([i, j, o.u]); }
+      s.anim.raised = []; const up = []; // decided against the town as it stood, so one round cannot stack two floors on a neighbour's new one
+      for (const [i, j] of this.homes()) { const r = this.rise(i, j); if (r.ok && s.anim.grown.every(([a, b]) => a !== i || b !== j) && this.rnd() < r.chance) up.push([i, j]); }
+      for (const [i, j] of up) { const o = this.T(i, j).o; o.u = (o.u || 1) + 1; s.anim.raised.push([i, j, o.u]); }
       if (s.anim.raised.length) s.recap.push(s.anim.raised.length === 1 ? (s.anim.raised[0][2] === 2 ? 'A crowded home grew into apartments.' : 'An apartment block added a floor.') : s.anim.raised.length + ' crowded homes added a floor.');
       const hs = this.homes();
       if (s.approval < 30 && hs.length > 3 && this.rnd() < (30 - s.approval) / 40) {
