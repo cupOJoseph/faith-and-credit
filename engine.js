@@ -62,6 +62,13 @@
       return out;
     }
     homes() { const out = []; const N = this.s.N; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const o = this.T(i, j).o; if (o && o.k === 'home') out.push([i, j]); } return out; }
+    // A home that has grown into apartments holds several households. Tax, services and housing points count households.
+    unitsAt(i, j) { const t = this.T(i, j); return t && t.o && t.o.k === 'home' ? t.o.u || 1 : 0; }
+    units() { let n = 0; for (const [i, j] of this.homes()) n += this.unitsAt(i, j); return n; }
+    // how many of the eight tiles round a home are built on
+    hemmed(i, j) { return this.around(i, j, 1, 1).filter(([x, y]) => this.T(x, y).o).length; }
+    canRise(i, j) { return this.unitsAt(i, j) > 0 && this.unitsAt(i, j) < FC.APARTMENTS.max && this.hemmed(i, j) >= FC.APARTMENTS.need; }
+    riseChance() { return this.growthChance() * FC.APARTMENTS.share; }
     bById(id) { return this.s.buildings.find((b) => b.id === id); }
     bAt(i, j) { const t = this.T(i, j); return t && t.o && t.o.k === 'b' ? this.bById(t.o.id) : null; }
     count(type) { return this.s.buildings.filter((b) => b.type === type).length; }
@@ -430,7 +437,7 @@
       v += school + (golf ? 1 : 0); return v;
     }
     taxIncome(season) {
-      let t = 0; for (const [i, j] of this.homes()) t += FC.HOME_TAX[season] + this.homeBonus(i, j);
+      let t = 0; for (const [i, j] of this.homes()) t += (FC.HOME_TAX[season] + this.homeBonus(i, j)) * this.unitsAt(i, j);
       return Math.round(t * (1 + (this.has('assessor') ? 0.1 : 0) + 0.03 * this.ord('reassess')));
     }
     diceFor(season) {
@@ -459,7 +466,7 @@
     }
     extraIncome() { return (this.s.pensionLeft > 0 ? FC.PENSION.income : 0) + this.ord('meters'); }
     districts() {
-      const d = { P: this.ord('garden'), S: this.ord('watch'), C: 1 + this.ord('popups'), H: Math.floor(this.homes().length / FC.HOMES_PER_POINT) + this.ord('wagon') };
+      const d = { P: this.ord('garden'), S: this.ord('watch'), C: 1 + this.ord('popups'), H: Math.floor(this.units() / FC.HOMES_PER_POINT) + this.ord('wagon') };
       for (const b of this.s.buildings) { const p = B[b.type].pts; if (p) for (const k in p) d[k] += p[k]; }
       return d;
     }
@@ -488,7 +495,7 @@
 
     /* ---------- reckoning ---------- */
     services() {
-      const s = this.s; let v = this.d.servicesBase + Math.floor(this.homes().length * FC.HOME_COST) + s.fx.servicesAdd;
+      const s = this.s; let v = this.d.servicesBase + Math.floor(this.units() * FC.HOME_COST) + s.fx.servicesAdd;
       for (const b of s.buildings) v += B[b.type].upkeep || 0; return Math.max(0, v - this.ord('bulk'));
     }
     bondDue(b, winter) {
@@ -636,9 +643,14 @@
         const [i, j] = this.pick(c); this.T(i, j).o = { k: 'home', v: this.ri(3), r: this.connect(i, j, 1) }; s.anim.grown.push([i, j]);
       }
       if (s.anim.grown.length) s.recap.push(s.anim.grown.length === 1 ? 'A new home went up.' : s.anim.grown.length + ' new homes went up.');
+      // a home with neighbours on most sides has nowhere to go but up: it may add a floor, and a household with it
+      s.anim.raised = []; const rise = this.riseChance();
+      for (const [i, j] of this.homes()) if (this.canRise(i, j) && s.anim.grown.every(([a, b]) => a !== i || b !== j) && this.rnd() < rise) { const o = this.T(i, j).o; o.u = (o.u || 1) + 1; s.anim.raised.push([i, j, o.u]); }
+      if (s.anim.raised.length) s.recap.push(s.anim.raised.length === 1 ? (s.anim.raised[0][2] === 2 ? 'A crowded home grew into apartments.' : 'An apartment block added a floor.') : s.anim.raised.length + ' crowded homes added a floor.');
       const hs = this.homes();
       if (s.approval < 30 && hs.length > 3 && this.rnd() < (30 - s.approval) / 40) {
-        const [i, j] = this.pick(hs); this.T(i, j).o = null; s.anim.lost.push([i, j]);
+        const [i, j] = this.pick(hs), o = this.T(i, j).o;
+        if ((o.u || 1) > 1) o.u--; else { this.T(i, j).o = null; s.anim.lost.push([i, j]); } // an apartment block loses a floor, a house goes altogether
         this.log('A family moved away.', 'bad'); s.recap.push('A family moved away.');
       }
       this.checkLevel();
@@ -716,7 +728,7 @@
       const parts = [
         ['Elections won', s.termsWon * 25],
         ['What you built', Math.round(s.stats.spent / 10)],
-        ['Homes in town', this.homes().length * 3],
+        ['Homes in town', this.units() * 3],
         ['Reserves', Math.min(15, Math.round(s.cash / 10))],
         ['Credit rating ' + FC.RATINGS[s.rating], [20, 12, 6, 0, -10][s.rating]],
         ['Debt left behind', -Math.round(this.debt() / 10)],

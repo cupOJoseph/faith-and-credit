@@ -11,6 +11,9 @@
   FC.HOME_TAX = { S: 4, W: 4 }; // per home per round: the same in both seasons
   FC.WIN_AT = 50; // an election is won with more than half the town behind you
   FC.HOME_COST = 3; // services per home per round
+  // A home with at least `need` of its 8 neighbouring tiles built on may add a floor each round, up to `max` households.
+  // Its chance is `share` of the chance that a new home appears.
+  FC.APARTMENTS = { need: 5, max: 4, share: 0.3 };
   FC.GROWTH = { from: 45, per: 100, max: 0.4, level: 0.03 }; // chance a home appears, per growth roll
   FC.TOWNS = ['Millbrook', 'Cedar Hollow', 'Port Larkin', 'Ashby', 'Wren Falls', 'Dunmore', 'Halcyon', 'Saltmarsh', 'Pinebluff', 'Quarry Bend'];
 
@@ -95,7 +98,7 @@
   FC.INFLATION = 1.012;
   FC.RATE0 = 5.0; // starting and long-run market rate
   FC.DEBT_LIMIT = 2.5; // total debt allowed, as a multiple of expected yearly income
-  FC.SHADOW_YEARS = 4; // years of bond per tile of shadow // construction cost growth per round
+  FC.SHADOW_YEARS = 5; // years of bond per tile of shadow // construction cost growth per round
 
   // Districts. Every building adds points to one or two of them. The lowest district sets the town
   // level, and each level adds one small civic die to every round: a balanced town earns more.
