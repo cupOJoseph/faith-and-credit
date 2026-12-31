@@ -13,6 +13,7 @@
   <div class="sky" aria-hidden="true"></div>
   <header class="hud">
     <div class="when" id="when"></div>
+    <div class="apv" id="apv"></div>
     <div class="tre" id="tre"></div>
     <div class="menu">
       <button type="button" class="ib" data-act="sound" id="btn-sound" aria-label="Sound on or off" data-tip="Sound on or off"></button>
@@ -27,6 +28,7 @@
     <aside class="rail" id="rail" aria-label="Bonds"></aside>
     <div class="toasts" id="toasts" aria-live="polite"></div>
     <div class="tip" id="tip" aria-live="polite"></div>
+    <aside class="coach" id="coach" aria-live="polite" aria-label="Tutorial" hidden></aside>
     <div class="turn" aria-label="Turn and zoom the map">
       <button type="button" class="ib" data-act="zout" aria-label="Zoom out" data-tip="&lt;b&gt;Zoom out&lt;/b&gt;Mouse wheel, or the minus key.">&minus;</button>
       <button type="button" class="ib" data-act="zin" aria-label="Zoom in" data-tip="&lt;b&gt;Zoom in&lt;/b&gt;Mouse wheel, or the plus key. Drag the map to move it.">+</button>
@@ -37,6 +39,7 @@
   <section class="tray" id="tray" aria-label="Your move"></section>
 </div>
 <div class="overlay" id="overlay" hidden></div>
+<div class="ring" id="ring" aria-hidden="true" hidden></div>
 <div class="tt" id="tt" role="tooltip" hidden></div>
 <script src="data.js"></script>
 <script src="engine.js"></script>

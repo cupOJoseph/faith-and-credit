@@ -5,7 +5,7 @@
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const tip = (html) => ' data-tip="' + esc(html) + '"'; // hover text: the html is escaped once more to sit in an attribute
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const SAVE = 'fc.save.v3', BEST = 'fc.best.v2', MUTE = 'fc.mute.v1';
+  const SAVE = 'fc.save.v3', BEST = 'fc.best.v2', MUTE = 'fc.mute.v1', TUTOR = 'fc.tutorial.v1';
   const store = {
     get(k) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage may be unavailable */ } },
@@ -190,6 +190,7 @@
     if (!game || (!R.spin && now - last < 66)) return; last = now; // a turning map is drawn every frame
     R.motion = !reduce.matches;
     R.draw(view(), now);
+    if (ui.coach) placeRing();
     if (ui.spin) {
       if (R.spin) { const o = spinShift(now), f = ui.spin.phi ? R.phi / ui.spin.phi : 0; slide(ui.pan[0] + o[0] + ui.spin.res[0] * f, ui.pan[1] + o[1] + ui.spin.res[1] * f); }
       else { ui.spin = null; slide(ui.pan[0], ui.pan[1]); }
@@ -275,13 +276,14 @@
     $('btn-q').innerHTML = ic('turnl', 16) + 'Q'; $('btn-e').innerHTML = 'E' + ic('turnr', 16);
     $('btn-sound').innerHTML = ic(ui.muted ? 'off' : 'on', 18); $('btn-help').innerHTML = ic('book', 18); $('btn-new').innerHTML = ic('redo', 18);
     document.body.classList.toggle('attract', attract);
-    if (attract) { $('tre').innerHTML = ''; $('chips').innerHTML = ''; return; }
+    if (attract) { $('tre').innerHTML = ''; $('chips').innerHTML = ''; $('apv').innerHTML = ''; return; }
     $('tre').innerHTML = moneyHtml();
     const up = s.market > s.marketPrev + 0.001, down = s.market < s.marketPrev - 0.001, debt = game.debt(), lim = game.debtLimit(), use = Math.min(100, Math.round((debt / Math.max(1, lim)) * 100));
     const slide = Math.max(0, game.slide() - 0.5 * Math.min(3, game.count('park'))), slides = left + (['election', 'tool', 'ordinance'].includes(s.phase) ? 0 : 1), proj = Math.max(0, Math.round(s.approval - slide * slides));
     const apTip = '<b>Approval ' + ap + '%</b>Win the election with more than ' + FC.WIN_AT + '%. Approval slides ' + slide.toFixed(1) + ' a round, and faster every term, because voters come to expect more. Openings, granted requests and events move it.' + (slides ? '<br>On course for <b>' + proj + '%</b> on election day if nothing changes.' : '');
+    $('apv').innerHTML = '<div class="apt' + (ap <= FC.WIN_AT ? ' low' : '') + '"' + tip(apTip) + '>' + ic('heart', 24) + '<div><b>' + ap + '%</b><small>approval &middot; needs over ' + FC.WIN_AT + '%</small><div class="bar"><i style="width:' + ap + '%"></i><u style="left:calc(' + FC.WIN_AT + '% - 1px)"></u></div></div></div>';
     const homes = game.units(), flats = homes - game.homes().length, gp = game.growthChance(), gr = game.growthRolls(), any = Math.round((1 - Math.pow(1 - gp, gr)) * 100);
-    const hmTip = '<b>' + plural(homes, 'home') + '</b>Each pays ' + fmt(FC.HOME_TAX.S) + ' property tax a round and costs ' + fmt(FC.HOME_COST) + ' in services. You cannot build homes: families arrive on their own when the town is run well.<b class="h">' + any + '% chance of a new home this round</b>' + gr + ' chances at ' + Math.round(gp * 100) + '% each. Approval above ' + FC.GROWTH.from + '% raises the odds, each town level adds ' + Math.round(FC.GROWTH.level * 100) + '%, and a transit stop adds a chance. Below 30% approval, families leave.<b class="h">Apartments</b>A home with neighbours on ' + FC.APARTMENTS.need + ' or more of the 8 tiles around it may add a floor each round (' + Math.round(game.riseChance() * 100) + '% chance), up to ' + FC.APARTMENTS.max + ' homes in one building. Every floor is another home that pays tax and needs services.' + (flats ? ' ' + plural(flats, 'home') + ' so far ' + (flats === 1 ? 'is' : 'are') + ' upstairs.' : '');
+    const hmTip = '<b>' + plural(homes, 'home') + '</b>Each pays ' + fmt(FC.HOME_TAX.S) + ' property tax a round and costs ' + fmt(FC.HOME_COST) + ' in services. You cannot build homes: families arrive on their own when the town is run well.<b class="h">' + any + '% chance of a new home this round</b>' + gr + ' chances at ' + Math.round(gp * 100) + '% each. Approval above ' + FC.GROWTH.from + '% raises the odds, each town level adds ' + Math.round(FC.GROWTH.level * 100) + '%, and a transit stop adds a chance. Below 30% approval, families leave.<b class="h">Apartments</b>A home with neighbours on ' + FC.APARTMENTS.need + ' or more of the 8 tiles around it may add a second floor (' + Math.round(game.riseChance() * 100) + '% a round). Each floor after that is harder to get and needs more neighbours nearly as tall, so a town grows up from the middle, up to ' + FC.APARTMENTS.max + ' floors. A transit stop within 2 tiles helps a little. Every floor is another home that pays tax and needs services.' + (flats ? ' ' + plural(flats, 'home') + ' so far ' + (flats === 1 ? 'is' : 'are') + ' upstairs.' : '');
     const d = game.districts(), lv = game.townLevel(), low = Math.min(d.P, d.S, d.C, d.H), lowD = FC.DISTRICTS.filter((x) => d[x.k] === low).map((x) => x.name).join(' and '), cd = FC.CIVIC_DIE;
     const dsTip = '<b>Districts: town level ' + lv + ', ' + FC.LEVELS[lv] + '</b>' + FC.DISTRICTS.map((x) => '<span class="r"><span><i class="dot" style="background:' + x.color + '"></i>' + x.name + '</span><b>' + d[x.k] + '</b></span>').join('') +
       'Buildings add points, shown on every card. Five homes make a Housing point, and Main Street is one Commerce point.<br>Your <b>lowest</b> district is your town level, up to ' + (FC.LEVELS.length - 1) + '. Every level adds a civic die to every round, worth ' + fmt(cd.pip) + ' to ' + fmt(cd.pip * cd.sides) + '.' + (lv < FC.LEVELS.length - 1 ? '<br>To level up, raise ' + lowD + '.' : '');
@@ -481,9 +483,10 @@
     else if (!t.o) h = t.c ? '<b>Beach</b>Empty. Storm surges reach it unless a seawall is within 2 tiles.' : '<b>Empty lot</b>Free to build on.';
     else if (t.o.k === 'hall') h = '<b>' + (s.city ? 'City hall' : 'Town hall') + '</b>Paid for long ago, so it casts no shadow.';
     else if (t.o.k === 'home') {
-      const bonus = game.homeBonus(hv[0], hv[1]), n = game.unitsAt(hv[0], hv[1]), near = game.hemmed(hv[0], hv[1]);
+      const bonus = game.homeBonus(hv[0], hv[1]), r = game.rise(hv[0], hv[1]), n = r.floors, pct = Math.max(1, Math.round(r.chance * 100));
+      const sides = r.top ? '' : 'Built up on ' + r.built + ' of 8 sides' + (r.needTall ? ', ' + r.tall + ' of them ' + (r.to - 1) + ' floors or taller' : '') + '. ';
       h = '<b>' + (n > 1 ? 'Apartments: ' + n + ' homes' : 'Home') + '</b>Pays ' + fmt((FC.HOME_TAX.S + bonus) * n) + ' property tax every round' + (bonus ? ', more than most thanks to its neighbours' : '') + ', and costs ' + fmt(FC.HOME_COST * n) + ' in services. ' +
-        (n >= FC.APARTMENTS.max ? 'As tall as it can go.' : near >= FC.APARTMENTS.need ? 'Built up on ' + near + ' of 8 sides: it may add a floor each round.' : 'Built up on ' + near + ' of 8 sides: at ' + FC.APARTMENTS.need + ' it can grow upward into apartments.');
+        (r.top ? 'As tall as it can go.' : sides + (r.ok ? 'It may add a floor: ' + pct + '% a round' + (r.transit ? ', helped by the transit stop.' : '.') : 'A ' + ['', '', 'second', 'third', 'fourth'][r.to] + ' floor needs ' + r.needBuilt + ' sides built up' + (r.needTall ? ', ' + r.needTall + ' of them ' + (r.to - 1) + ' floors or taller.' : '.')));
     }
     else { const b = game.bById(t.o.id), bond = s.bonds.find((q) => q.bid === b.id); h = '<b>' + esc(B[b.type].name) + '</b>' + esc(B[b.type].gives) + '. ' + (bond ? fmt(bond.out) + ' owed at ' + bond.rate.toFixed(2) + '%, ' + plural(bond.yearsLeft, 'year') + ' of shadow left.' : 'No debt, so no shadow.'); }
     el.innerHTML = h;
@@ -511,7 +514,7 @@
     const s = game.s, want = attract ? shown : game.season();
     if (want !== shown) { R.flip(shown, want, performance.now()); shown = want; if (!attract) sfx.flip(); }
     document.body.dataset.season = shown; hideTip();
-    drawHud(); drawRail(); drawTray(); toasts(); fit(); setMarks();
+    drawHud(); drawRail(); drawTray(); toasts(); fit(); setMarks(); drawCoach();
     if (!attract) {
       if (s.phase === 'over') {
         store.del(SAVE); const best = store.get(BEST) || {}, cur = best[s.diff];
@@ -585,14 +588,118 @@
       case 'menu': case 'help': showStart(true); return;
       case 'city': ui.city = k || null; document.querySelectorAll('.place').forEach((el) => { const on = (el.dataset.k || '') === (ui.city || ''); el.classList.toggle('sel', on); el.setAttribute('aria-pressed', on); }); sfx.tap(); return;
       case 'start': newGame(k, ui.city); return;
+      case 'tutorial': newGame('easy', null, true); return;
+      case 'tutnext': tutNext(); return;
+      case 'tutskip': tutEnd(false); return;
       case 'resume': hideOverlay(); return;
     }
     sync();
   }
   function openOnTown() { if (game.s.N >= 14 && game.s.city) { ui.zoom = game.s.N >= 16 ? 2 : 1.5; fit(); centerOn(game.s.hall[0], game.s.hall[1]); } } // a big city opens zoomed in on its centre
-  function newGame(diff, city) {
-    stopAttract(); game = new FC.Game({ diff, city: city || null }); R.shadowLen = {}; R.popAt = {}; ui.fitKey = ''; ui.hover = null; ui.rot = 0; ui.zoom = 1; ui.pan = [0, 0]; ui.logSeen = game.s.logN || 0; ui.lastPhase = '';
+  function newGame(diff, city, tutorial) {
+    stopAttract(); game = new FC.Game(tutorial ? { diff: 'easy', seed: 4 } : { diff, city: city || null }); // the tutorial always plays the same small town
+    if (tutorial) { game.s.tut = { seen: {} }; if (!store.get(TUTOR)) store.set(TUTOR, 'started'); }
+    ui.coach = null; for (const x of TUT) x.shown = false; R.shadowLen = {}; R.popAt = {}; ui.fitKey = ''; ui.hover = null; ui.rot = 0; ui.zoom = 1; ui.pan = [0, 0]; ui.logSeen = game.s.logN || 0; ui.lastPhase = '';
     shown = 'S'; hideOverlay(); sync(); sfx.win(); openOnTown();
+  }
+
+
+  /* ---------- tutorial ----------
+     An ordinary easy run with a coach beside it. Each step says when it applies; the coach shows the first one
+     not yet seen that applies now, so the player can wander off and it picks up wherever they are. A step with
+     `until` waits for the player to do the thing; the others wait for Next. Progress lives in game.s.tut, so it
+     is saved and dropped with the run. Nothing is locked: every control works as usual throughout. */
+  const one = (sel) => { const el = document.querySelector(sel); return el && el.getClientRects().length ? el : null; };
+  const TUT = [
+    { id: 'hello', when: (s) => s.phase === 'offer', title: (s) => 'Welcome to ' + esc(s.town),
+      text: () => 'You are the new mayor. Build what people ask for, pay the bondholders every six months, and hold more than ' + FC.WIN_AT + '% approval to win each election. This walk-through covers your first term. Go at your own pace, and skip it whenever you like.' },
+    { id: 'clock', when: (s) => s.phase === 'offer', target: () => [one('#when')], title: () => 'The calendar',
+      text: () => 'A round is six months: summer, then winter. Four rounds make a term, and the gold pip is election day.' },
+    { id: 'approval', when: (s) => s.phase === 'offer', target: () => [one('.apt') || one('.chip.ap')], title: () => 'Approval',
+      text: () => 'This is your job on the line. It slides a little every round, because voters come to expect more. Openings and granted requests push it up. Hover it to see where you are heading.' },
+    { id: 'money', when: (s) => s.phase === 'offer', target: () => [one('#tre')], title: () => 'The treasury',
+      text: () => 'Reserves are your cash. In is what this season should bring and Out is what it must pay. The bar shows where the income dice can land against the bills.' },
+    { id: 'town', when: (s) => s.phase === 'offer', target: () => [one('.chip.hm'), one('.chip.ds')], title: () => 'Homes and districts',
+      text: () => 'Every home pays property tax and costs services. Families move in on their own when approval is high, and crowded homes grow into apartments. Buildings add district points: the lowest district sets the town level, and each level adds an income die.' },
+    { id: 'credit', when: (s) => s.phase === 'offer', target: () => [one('.chip.db'), one('.chip.sc'), one('.chip.rt'), one('.chip.mk')], title: () => 'Debt and credit',
+      text: () => 'What you owe and the limit on it, the payments ahead, your credit rating and the market rate. The rating and the market set the price of every new bond.' },
+    { id: 'map', when: (s) => s.phase === 'offer', target: () => [one('.turn')], title: () => 'The map',
+      text: () => 'Q and E turn the town. The mouse wheel or a pinch zooms, and a drag moves it. Hover almost anything on screen for an explanation.' },
+    { id: 'pick', when: (s) => s.phase === 'offer', until: (s) => s.phase !== 'offer', target: () => [one('#tray .hand')], title: () => 'Build something', todo: 'Pick a card',
+      text: (s) => (s.demand ? 'Citizens have asked for ' + esc(FC.an(B[s.demand.type].name.toLowerCase())) + '. Building it in time adds 4 approval, and letting the request lapse costs 6. ' : '') + 'You may build one project a round. Each card shows what it does and what it costs.' },
+    { id: 'place', when: (s) => s.phase === 'place', until: (s) => s.phase !== 'place', title: () => 'Choose a spot', todo: 'Click a marked tile',
+      text: () => 'The dots mark where it fits. Hover a tile to see what the building would do there: many of them help the homes beside them. R turns it.' },
+    { id: 'term', when: (s) => s.phase === 'finance' && s.pending.cost > 0, target: () => [one('#tray .slider')], title: () => 'Set the bond term',
+      text: () => 'Borrowing spreads the cost over years. A longer term means smaller winter payments, a higher rate and more interest in total. Drag the slider and watch the shadow on the map: one stripe a year.' },
+    { id: 'pay', when: (s) => s.phase === 'finance', until: (s) => s.phase !== 'finance', target: () => [one('#tray [data-act=bond]'), one('#tray [data-act=cash]')], title: () => 'Bonds or cash', todo: 'Choose how to pay',
+      text: () => 'Issue bonds to borrow the cost, or pay it out of reserves. Borrowing keeps cash on hand for a bad roll of the dice.' },
+    { id: 'bond', when: (s) => s.bonds.length > 0 && (s.phase === 'roll' || s.phase === 'offer'), target: () => [one('#rail')], title: () => 'Your first bond',
+      text: () => 'Each stripe is a year left to run. Interest is due every round, and a slice of principal every winter. The shadow beside the building shrinks as the bond is paid down.' },
+    { id: 'end', when: (s) => s.phase === 'roll', until: (s) => s.phase !== 'roll', target: () => [one('#tray [data-act=advance]')], title: () => 'End the season', todo: 'Press the gold button',
+      text: () => 'Six months go by. Property tax arrives, the income dice roll, and services and bond payments go out.' },
+    { id: 'books', when: (s) => s.phase === 'summary', until: (s) => s.phase !== 'summary', target: () => [one('#tray')], title: () => 'The books', todo: 'Start the next season',
+      text: () => 'Net is what the season added to reserves. If a season ever leaves you short, you choose between cutting services, an emergency note and a missed payment.' },
+    { id: 'news', when: (s) => s.phase === 'event', until: (s) => s.phase !== 'event', target: () => [one('#tray')], title: () => 'News', todo: 'Pick a response',
+      text: () => 'Between seasons, something sometimes happens. Each choice lists what it would do.' },
+    { id: 'short', when: (s) => s.phase === 'shortfall', until: (s) => s.phase !== 'shortfall', target: () => [one('#tray')], title: () => 'A shortfall', todo: 'Choose one',
+      text: () => 'Reserves ran out before the bills did. Cutting services costs approval, a note is repaid with interest next round, and a missed payment hurts your rating.' },
+    { id: 'season2', when: (s) => s.phase === 'offer' && s.round > 1, target: () => [one('#tre')], title: () => (game.season() === 'W' ? 'Winter' : 'A new season'),
+      text: () => 'Bond principal comes due in winter, so Out is larger then. Check the treasury before you build again.' },
+    { id: 'onward', when: (s) => s.phase === 'offer' && s.round > 1 && s.termsWon < 1, title: () => 'On to the election',
+      text: () => 'Keep building what the town asks for and keep an eye on approval. The election comes at the end of round four.' },
+    { id: 'course', when: (s) => s.phase === 'offer' && s.round > 2 && s.termsWon < 1, target: () => [one('.apt') || one('.chip.ap')], title: () => 'Are you on course?',
+      text: () => 'Hover approval to see where it is heading by election day. If that is close to ' + FC.WIN_AT + '%, open something with a strong approval boost before the vote.' },
+    { id: 'eve', when: (s) => s.phase === 'offer' && s.round > 3 && s.termsWon < 1, target: () => [one('#when')], title: () => 'The last season of the term',
+      text: () => 'The election follows this season\'s books. Whatever you open now still counts.' },
+    { id: 'vote', when: (s) => s.phase === 'election', until: (s) => s.phase !== 'election', target: () => [one('#tray')], title: () => 'Election day', todo: (s) => (s.election && s.election.passed ? 'Take office' : 'Concede'),
+      text: (s) => (s.election && s.election.passed ? 'More than ' + FC.WIN_AT + '% of the town backed you. Every term from here, approval slides faster and news comes more often.' : 'It takes more than ' + FC.WIN_AT + '% to stay in office. A run ends here or in a default; either way you can start again.') },
+    { id: 'tool', when: (s) => s.phase === 'tool', until: (s) => s.phase !== 'tool', target: () => [one('#tray')], title: () => 'A finance tool', todo: 'Pick one, or take nothing',
+      text: () => 'Each election you win lets you keep one tool for the rest of the run. Hover a card for the details.' },
+    { id: 'ord', when: (s) => s.phase === 'ordinance', until: (s) => s.phase !== 'ordinance', target: () => [one('#tray')], title: () => 'An ordinance', todo: 'Pick one, or pass none',
+      text: () => 'The council offers a small, lasting change to the rules of your town.' },
+    { id: 'done', last: true, when: (s) => s.termsWon > 0 && s.phase === 'offer', target: () => [one('#btn-new')], title: () => 'That is the whole game',
+      text: () => 'Build, borrow, roll the dice and face the voters, for as many terms as you can last. Keep playing this town, or start a new run from the menu.' },
+  ];
+  function tutStep() {
+    const s = game.s, t = s.tut; if (!t) return null;
+    for (let guard = 0; guard < TUT.length; guard++) {
+      const st = TUT.find((x) => !t.seen[x.id] && x.when(s)); if (!st) return null;
+      if (st.until && st.shown && st.until(s)) { t.seen[st.id] = 1; st.shown = false; continue; } // they did it
+      return st;
+    }
+    return null;
+  }
+  function drawCoach() {
+    const el = $('coach'), on = game && !attract && !ui.overlay && game.s.tut && game.s.phase !== 'over' && game.s.phase !== 'reckon';
+    // a step that waits on the player counts as done once what it asked for has happened, even if the phase has moved on
+    if (on) for (const x of TUT) if (x.until && x.shown && !game.s.tut.seen[x.id] && !x.when(game.s)) { game.s.tut.seen[x.id] = 1; x.shown = false; }
+    const st = on ? tutStep() : null;
+    if (!st) { el.hidden = true; $('ring').hidden = true; ui.coach = null; return; }
+    st.shown = true; el.hidden = false;
+    if (ui.coach !== st) {
+      ui.coach = st;
+      el.innerHTML = '<h3>' + ic('book', 20) + st.title(game.s) + '</h3><p>' + st.text(game.s) + '</p><div class="acts">' +
+        (st.until ? '<span class="todo">' + esc(typeof st.todo === 'function' ? st.todo(game.s) : st.todo) + '</span>' : '<button type="button" class="btn go" data-act="tutnext">' + (st.last ? 'Finish' : 'Next') + '<span class="arr">&#9654;</span></button>') +
+        (st.last ? '' : '<button type="button" class="lnk" data-act="tutskip">Skip the tutorial</button>') + '</div>';
+    }
+    placeRing();
+  }
+  function placeRing() {
+    const ring = $('ring'), st = ui.coach, els = st && st.target ? st.target().filter(Boolean) : [];
+    if (!els.length || ui.overlay) { ring.hidden = true; return; }
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const el of els) { const r = el.getBoundingClientRect(); x0 = Math.min(x0, r.left); y0 = Math.min(y0, r.top); x1 = Math.max(x1, r.right); y1 = Math.max(y1, r.bottom); }
+    ring.hidden = false; ring.style.left = x0 - 6 + 'px'; ring.style.top = y0 - 6 + 'px'; ring.style.width = x1 - x0 + 12 + 'px'; ring.style.height = y1 - y0 + 12 + 'px';
+  }
+  function tutNext() {
+    const st = ui.coach, s = game.s; if (!st || !s.tut) return;
+    if (st.last) { tutEnd(true); return; }
+    s.tut.seen[st.id] = 1; sfx.tap(); store.set(SAVE, s); drawCoach();
+  }
+  function tutEnd(finished) {
+    const s = game.s; if (!s.tut) return;
+    s.tut = null; store.set(TUTOR, 'done'); if (s.phase !== 'over') store.set(SAVE, s);
+    drawCoach(); if (finished) { sfx.win(); confetti(); }
   }
 
   /* ---------- sheets ---------- */
@@ -603,12 +710,13 @@
     return '<svg class="px mm" viewBox="0 0 ' + N + ' ' + N + '" width="60" height="60" shape-rendering="crispEdges" aria-hidden="true">' + r + '</svg>';
   }
   function showStart(canResume) {
-    const best = store.get(BEST) || {}, live = canResume && game && !attract && game.s.phase !== 'over';
+    const best = store.get(BEST) || {}, live = canResume && game && !attract && game.s.phase !== 'over', tried = store.get(TUTOR) === 'done';
     const mode = (k, art, line) => { const d = FC.DIFFS[k], b = best[k]; return '<button type="button" class="pc" data-act="start" data-k="' + k + '"><img src="' + FC.thumb(art, false) + '" alt=""><div class="nm">' + d.name + '</div><div class="gd">' + line + '</div>' + (b ? '<div class="ft" style="justify-content:center"><span class="tag odd">Best: ' + plural(b.terms, 'term') + ', ' + b.score + ' pts</span></div>' : '') + '</button>'; };
     const place = (k, name, where, trait, line) => '<button type="button" class="place' + ((ui.city || '') === k ? ' sel' : '') + '" data-act="city" data-k="' + k + '" aria-pressed="' + ((ui.city || '') === k) + '"' + tip('<b>' + esc(name) + '</b>' + esc(line)) + '>' + miniMap(k) + '<b>' + esc(name) + '</b><small>' + esc(where) + '</small><em>' + esc(trait) + '</em></button>';
     $('overlay').innerHTML = '<div class="modal" role="dialog" aria-modal="true" aria-label="Faith and Credit">' +
       '<h2><span class="coin">' + ic('coin', 44) + '</span>Faith &amp; Credit</h2><p class="sub">Run a town on borrowed money. Build what people ask for, pay the bondholders every six months, and stay above 50% for as many elections as you can.</p>' +
       (live ? '<div class="acts" style="margin-top:12px"><button type="button" class="btn go" data-act="resume">Back to your run</button></div>' : '') +
+      '<div class="tutcta' + (tried ? ' seen' : '') + '">' + ic('book', tried ? 18 : 24) + '<div><b>' + (tried ? 'Tutorial' : 'First time here? Try the tutorial') + '</b><span>A guided first term in a small town: the screen, building, bonds and your first election. About five minutes.</span></div><button type="button" class="btn' + (tried || live ? '' : ' go') + '" data-act="tutorial">Play the tutorial</button></div>' +
       '<h3>1. Pick a place</h3><div class="places">' + place('', 'Anytown', 'A new map every run', 'No quirks', 'A made-up town with a fresh map each time. Medium and hard add a river; hard adds a coast.') +
       FC.CITY_ORDER.map((k) => { const C = FC.CITIES[k]; return place(k, C.name, C.where, C.trait, C.line + ' A rough sketch of the real shape.'); }).join('') + '</div>' +
       '<h3>2. Pick a difficulty to start</h3><div class="modes">' +
@@ -617,8 +725,8 @@
       mode('hard', 'stadium', 'Wild dice, impatient voters, and one missed payment ends it.') +
       '</div><ol class="how"><li>' + ic('crane', 16) + 'Build one project a round, or none.</li><li>' + ic('debt', 16) + 'Pay cash or issue bonds. Debt casts a striped shadow: one stripe a year.</li><li>' + ic('sun', 16) + 'End the season: taxes and dice come in, services and bond payments go out.</li><li>' + ic('vote', 16) + 'Every fourth round is an election. Voters expect more each term.</li></ol>' +
       '<p class="best">Hover almost anything for what it means. Q and E turn the map, the mouse wheel or a pinch zooms it and a drag moves it. R turns a building before you place it. <span class="ver">Version ' + FC.VERSION + '</span></p></div>';
-    $('overlay').hidden = false; ui.overlay = 'start';
-    const first = $('overlay').querySelector('button'); if (first) first.focus();
+    $('overlay').hidden = false; ui.overlay = 'start'; drawCoach();
+    const first = $('overlay').querySelector(live ? 'button' : '.place'); if (first) first.focus(); // never the tutorial button: it is an offer, not the default
   }
   function showOver() {
     const s = game.s, o = s.over, best = (store.get(BEST) || {})[s.diff];
@@ -630,7 +738,7 @@
       '<div class="acts" style="margin-top:14px"><button type="button" class="btn go big" data-act="again">Play again</button><button type="button" class="btn" data-act="menu">Change town</button></div></div>';
     $('overlay').hidden = false; ui.overlay = 'over';
   }
-  function hideOverlay() { $('overlay').hidden = true; ui.overlay = null; hideTip(); }
+  function hideOverlay() { $('overlay').hidden = true; ui.overlay = null; hideTip(); drawCoach(); }
   function startAttract() {
     attract = true; game = demoTown(); shown = 'S'; ui.rot = 0;
     attractTimer = setInterval(() => { if (!attract) return; const to = shown === 'S' ? 'W' : 'S'; R.flip(shown, to, performance.now()); shown = to; document.body.dataset.season = shown; drawHud(); if (to === 'W') for (const b of game.s.bonds) b.yearsLeft = Math.max(1, b.yearsLeft - 1); }, 4600);
@@ -684,7 +792,7 @@
       const key = e.key.toLowerCase();
       if (key === 'q') act('rotl'); else if (key === 'e') act('rotr'); else if (key === 'r') act('turn'); else if (key === '+' || key === '=') act('zin'); else if (key === '-') act('zout');
       else if (e.key >= '1' && e.key <= '3') { const c = $('tray').querySelectorAll('button.pc')[+e.key - 1]; if (c && !c.disabled) { e.preventDefault(); c.click(); } }
-      else if (e.key === 'Enter') { const b = $('tray').querySelector('[data-primary]'); if (b && !b.disabled && document.activeElement.tagName !== 'BUTTON') { e.preventDefault(); b.click(); } }
+      else if (e.key === 'Enter') { const b = (!$('coach').hidden && $('coach').querySelector('[data-act=tutnext]')) || $('tray').querySelector('[data-primary]'); if (b && !b.disabled && document.activeElement.tagName !== 'BUTTON') { e.preventDefault(); b.click(); } }
       else if (e.key === 'Escape') { const s = game.s; if (s.phase === 'finance') act('move'); else if (s.phase === 'place') act('cancel'); }
     });
     let rt = 0; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (game) fit(); }, 120); });
