@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Faith & Credit</title>
+<meta name="description" content="Faith & Credit is a single-player town-building strategy game about municipal bonds, played until you lose. You pick project cards, place schools, parks, stadiums and oddities on an isometric pixel-art map with streets and bridges, borrow to pay for them, collect taxes and income dice every six months and face an election every two years. Play a made-up town or rough maps of Falls Church, Hoboken, Evanston, San Francisco and New York City. Debt shows as striped shadows on the map, which flips between a summer day and a snowy winter night. Also known as a muni bond tycoon, city-builder roguelite or endless town management game.">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-season="S">
+<div id="app">
+  <div class="sky" aria-hidden="true"></div>
+  <header class="hud">
+    <div class="when" id="when"></div>
+    <div class="tre" id="tre"></div>
+    <div class="menu">
+      <button type="button" class="ib" data-act="sound" id="btn-sound" aria-label="Sound on or off" data-tip="Sound on or off"></button>
+      <button type="button" class="ib" data-act="help" id="btn-help" aria-label="How to play" data-tip="How to play"></button>
+      <button type="button" class="ib" data-act="menu" id="btn-new" aria-label="New run" data-tip="Start a new run"></button>
+    </div>
+    <div class="chips" id="chips"></div>
+  </header>
+  <div class="stage" id="stage">
+    <canvas id="map" aria-label="Isometric map of the town"></canvas>
+    <div class="floats" id="floats" aria-hidden="true"></div>
+    <aside class="rail" id="rail" aria-label="Bonds"></aside>
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+    <div class="tip" id="tip" aria-live="polite"></div>
+    <div class="turn" aria-label="Turn and zoom the map">
+      <button type="button" class="ib" data-act="zout" aria-label="Zoom out" data-tip="&lt;b&gt;Zoom out&lt;/b&gt;Mouse wheel, or the minus key.">&minus;</button>
+      <button type="button" class="ib" data-act="zin" aria-label="Zoom in" data-tip="&lt;b&gt;Zoom in&lt;/b&gt;Mouse wheel, or the plus key. Drag the map to move it.">+</button>
+      <button type="button" class="ib" data-act="rotl" id="btn-q" aria-label="Turn the map left (Q)" data-tip="&lt;b&gt;Turn the map&lt;/b&gt;A quarter turn to the left. Key: Q.">Q</button>
+      <button type="button" class="ib" data-act="rotr" id="btn-e" aria-label="Turn the map right (E)" data-tip="&lt;b&gt;Turn the map&lt;/b&gt;A quarter turn to the right. Key: E.">E</button>
+    </div>
+  </div>
+  <section class="tray" id="tray" aria-label="Your move"></section>
+</div>
+<div class="overlay" id="overlay" hidden></div>
+<div class="tt" id="tt" role="tooltip" hidden></div>
+<script src="data.js"></script>
+<script src="engine.js"></script>
+<script src="render.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
